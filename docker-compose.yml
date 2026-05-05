@@ -1,0 +1,53 @@
+# ============================================================
+# FaceFrame — Docker Compose
+# One command: docker-compose up --build
+# ============================================================
+
+services:
+  # --- PostgreSQL ---
+  db:
+    image: postgres:15-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-faceframe}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-faceframe_secret}
+      POSTGRES_DB: ${POSTGRES_DB:-faceframe}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-faceframe}"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # --- FastAPI Backend ---
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-faceframe}:${POSTGRES_PASSWORD:-faceframe_secret}@db:5432/${POSTGRES_DB:-faceframe}
+      ENV: ${ENV:-production}
+      CORS_ORIGINS: http://localhost:3000
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # --- React Frontend ---
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:
